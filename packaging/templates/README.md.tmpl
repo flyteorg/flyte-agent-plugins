@@ -61,7 +61,16 @@ skills into each one's skills directory:
 {{DIST}} install --dry-run                        # show what would change
 {{DIST}} uninstall                                # remove them again
 {{DIST}} list                                     # list bundled skills
+{{DIST}} plugins                                  # list bundled plugins
 {{DIST}} path                                     # print the bundled plugin root
+```
+
+`install` writes the `flyte` plugin's skills. The package also carries opt-in plugins
+that are installed only by name, with the same flags (`{{DIST}} plugins` lists them):
+
+```bash
+{{DIST}} install --plugin automation-companion    # Automation Anywhere / Power Automate / Copilot Studio to Union
+{{DIST}} uninstall --plugin automation-companion
 ```
 
 <!-- mcp-only:start -->

@@ -4,8 +4,9 @@
     python packaging/set_version.py 0.4.0
 
 The plugin manifest at plugins/flyte/.claude-plugin/plugin.json is the source of
-truth that packaging/build.py reads; the Codex and Antigravity manifests and the
-repo-root package.json must agree with it, so this writes all four at once.
+truth that packaging/build.py reads; the Codex and Antigravity manifests of every
+plugin under plugins/ and the repo-root package.json must agree with it, so this
+writes all of them at once.
 """
 
 from __future__ import annotations
@@ -17,9 +18,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFESTS = [
-    REPO / "plugins" / "flyte" / ".claude-plugin" / "plugin.json",
-    REPO / "plugins" / "flyte" / ".codex-plugin" / "plugin.json",
-    REPO / "plugins" / "flyte" / "plugin.json",
+    *(
+        plugin / manifest
+        for plugin in sorted((REPO / "plugins").iterdir())
+        if plugin.is_dir()
+        for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "plugin.json")
+    ),
     REPO / "package.json",
 ]
 

@@ -75,6 +75,15 @@ packaging/
   (`flyte_skills` / `flyte_agent_plugins`), so installing both into one
   environment does not collide.
 
+**Opt-in plugins.** `plugins/flyte/` is the package's plugin root. Every other
+directory under `plugins/` (today: `automation-companion`) is copied to
+`plugins/<name>/` inside that root, in all four artifacts. `install`, `uninstall`,
+`list` and `path` act on `flyte` unless `--plugin <name>` is given, so an opt-in
+plugin never reaches a user who did not ask for it; `plugins` lists what is
+bundled. All plugins share one version. `verify.py` checks that each one is
+packaged, is listed in both marketplace catalogs, stays out of a plain `install`,
+and installs and uninstalls by name from both CLIs.
+
 ## Local development
 
 ```bash

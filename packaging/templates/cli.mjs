@@ -24,6 +24,24 @@ const HAS_MCP = (() => {
 // requires `.claude-plugin/plugin.json` at the top level of an `npm` source.
 const PLUGIN_ROOT = PKG_ROOT;
 
+// The plugin `install` acts on when --plugin is not given. Every other bundled
+// plugin is opt-in: it is never installed unless named.
+const DEFAULT_PLUGIN = "flyte";
+const pluginRoot = (plugin = DEFAULT_PLUGIN) =>
+  plugin === DEFAULT_PLUGIN ? PLUGIN_ROOT : path.join(PLUGIN_ROOT, "plugins", plugin);
+
+function plugins() {
+  const extras = path.join(PLUGIN_ROOT, "plugins");
+  const found = fs.existsSync(extras)
+    ? fs
+        .readdirSync(extras, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && fs.existsSync(path.join(extras, e.name, "skills")))
+        .map((e) => e.name)
+        .sort()
+    : [];
+  return [DEFAULT_PLUGIN, ...found];
+}
+
 // Skill discovery locations, as documented by each harness. `agents` is the
 // cross-harness `.agents/skills` convention rather than any one harness: Codex
 // reads it for user and project skills, and Hermes reads it for project skills
@@ -43,8 +61,8 @@ const ALIASES = { codex: "agents" };
 const targetChoices = () => [...new Set([...Object.keys(TARGETS), ...Object.keys(ALIASES)])].sort();
 const resolveTarget = (name) => TARGETS[ALIASES[name] ?? name];
 
-function skillDirs() {
-  const root = path.join(PLUGIN_ROOT, "skills");
+function skillDirs(plugin = DEFAULT_PLUGIN) {
+  const root = path.join(pluginRoot(plugin), "skills");
   if (!fs.existsSync(root)) return [];
   return fs
     .readdirSync(root, { withFileTypes: true })
@@ -60,11 +78,13 @@ function detect() {
 }
 
 function parseArgs(argv) {
-  const opts = { command: argv[0], targets: [], dir: null, project: false, dryRun: false, force: false };
+  const opts = { command: argv[0], plugin: DEFAULT_PLUGIN, targets: [], dir: null, project: false, dryRun: false, force: false };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--target") opts.targets.push(argv[++i]);
     else if (a.startsWith("--target=")) opts.targets.push(a.slice(9));
+    else if (a === "--plugin") opts.plugin = argv[++i];
+    else if (a.startsWith("--plugin=")) opts.plugin = a.slice(9);
     else if (a === "--dir") opts.dir = argv[++i];
     else if (a.startsWith("--dir=")) opts.dir = a.slice(6);
     else if (a === "--project") opts.project = true;
@@ -81,6 +101,10 @@ function parseArgs(argv) {
       console.error(`Unknown target: ${t} (choose from ${targetChoices().join(", ")})`);
       process.exit(2);
     }
+  }
+  if (!plugins().includes(opts.plugin)) {
+    console.error(`Unknown plugin: ${opts.plugin} (choose from ${plugins().join(", ")})`);
+    process.exit(2);
   }
   return opts;
 }
@@ -116,7 +140,7 @@ function rmAny(p) {
 }
 
 function cmdInstall(opts) {
-  const skills = skillDirs();
+  const skills = skillDirs(opts.plugin);
   if (!skills.length) {
     console.error("No skills bundled in this package.");
     return 1;
@@ -148,7 +172,7 @@ function cmdInstall(opts) {
 }
 
 function cmdUninstall(opts) {
-  const names = skillDirs().map((s) => path.basename(s));
+  const names = skillDirs(opts.plugin).map((s) => path.basename(s));
   const pairs = resolveDests(opts);
   if (!pairs.length) return 1;
   for (const [target, dest] of pairs) {
@@ -378,6 +402,7 @@ Commands:
   install       Copy the skills into a harness skills directory
   uninstall     Remove previously installed skills
   list          List the bundled skills
+  plugins       List the bundled plugins
   path          Print the bundled plugin directory
   emit-plugin   Print the plugin directory path (for a marketplace \`command\` source)
   version       Print the plugin version${
@@ -385,6 +410,9 @@ Commands:
 }
 
 Options:
+  --plugin <${plugins().join("|")}>
+                   Bundled plugin to act on (default: ${DEFAULT_PLUGIN}). The others are
+                   opt-in and never installed unless named; see \`plugins\`.
   --target <${targetChoices().join("|")}>
                    Harness to target (repeatable; default: auto-detect).
                    \`agents\` is the harness-agnostic .agents/skills convention.
@@ -419,10 +447,16 @@ function main(argv) {
     case "uninstall":
       return cmdUninstall(opts);
     case "list":
-      skillDirs().forEach((s) => console.log(path.basename(s)));
+      skillDirs(opts.plugin).forEach((s) => console.log(path.basename(s)));
+      return 0;
+    case "plugins":
+      for (const name of plugins()) {
+        const note = name === DEFAULT_PLUGIN ? "default" : `install with --plugin ${name}`;
+        console.log(`${name}\t${skillDirs(name).length} skill(s)\t${note}`);
+      }
       return 0;
     case "path":
-      console.log(PLUGIN_ROOT);
+      console.log(pluginRoot(opts.plugin));
       return 0;
     case "emit-plugin":
       // Contract for a Claude Code marketplace `command` source: print exactly

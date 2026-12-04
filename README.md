@@ -42,7 +42,12 @@ uvx flyte-skills install --dry-run                        # preview, change noth
 uvx flyte-skills install --force                          # overwrite existing copies
 uvx flyte-skills uninstall                                # remove them again
 uvx flyte-skills list                                     # list the bundled skills
+uvx flyte-skills plugins                                  # list the bundled plugins
 ```
+
+`install` writes the `flyte` plugin's skills and nothing else. The other bundled plugins
+are opt-in and are installed by name, with the same flags: see
+[Automation companion](#automation-companion-opt-in).
 
 > [!NOTE]
 > **This installs the skills, not the MCP servers.** The two servers that let Claude search
@@ -265,6 +270,41 @@ Example:
 Then ask Claude to "deploy a Flyte 2 cluster on AWS", or invoke a skill directly with
 `/flyte:flyte-deploy-aws`.
 
+## Automation companion (opt-in)
+
+A second plugin, for people who know automation from **Automation Anywhere**, **Power
+Automate** or **Copilot Studio** and are moving that work to [Union](https://www.union.ai).
+It is one skill, [`union-automation-companion`](plugins/automation-companion/skills/union-automation-companion):
+
+- They describe a bot, flow or agent in the words of their tool. The skill recognises the
+  tool, says what that is on Union and what changes, names what has no counterpart, and keeps
+  a short sketch of the automation. It writes and runs nothing while they are only describing
+  or asking.
+- When they say *build it*, it builds the automation with Flyte 2, runs it locally and then
+  on Union, and reports back in their words. Schedules, writes to real systems and going live
+  each wait for a separate yes.
+
+It is not part of `flyte-skills install`, because its trigger words (bot, flow, agent,
+trigger) are too general for people who came for the Flyte skills. Install it by name:
+
+```bash
+uvx flyte-skills install --plugin automation-companion                    # every harness found
+uvx flyte-skills install --plugin automation-companion --target claude    # one harness
+uvx flyte-skills install --plugin automation-companion --project          # this repo only
+uvx flyte-skills uninstall --plugin automation-companion                  # remove it again
+```
+
+Or as a plugin, from the same marketplace:
+
+```
+/plugin marketplace add flyteorg/flyte-agent-plugins
+/plugin install automation-companion@flyte-agent-plugins
+```
+
+It builds with the Flyte skills and reads runs through the MCP servers, so install the
+`flyte` plugin (or `flyte-skills install` and `flyte-agent-plugins mcp install`) next to it.
+See [`plugins/automation-companion`](plugins/automation-companion) for what is inside.
+
 ## Bundled MCP servers
 
 Installing the plugin registers **two MCP servers**, split so nothing is duplicated:
@@ -381,7 +421,8 @@ what `flyte-docs` exists to avoid.
 
 ## Layout
 
-All skills live in the single `flyte` plugin:
+The Flyte skills live in the `flyte` plugin; `automation-companion` is a second, opt-in
+plugin with the same manifest layout and no MCP servers:
 
 ```
 .claude-plugin/marketplace.json             # marketplace catalog
@@ -392,6 +433,7 @@ plugins/flyte/.mcp.json                     # the two bundled MCP servers
 plugins/flyte/plugin.json                   # Antigravity plugin manifest
 plugins/flyte/mcp_config.json               # the same servers, in Antigravity's schema
 plugins/flyte/skills/<skill>/SKILL.md
+plugins/automation-companion/               # opt-in plugin: manifests + one skill
 packaging/build.py                          # fans plugins/flyte out into the npm + PyPI packages
 packaging/verify.py                         # builds every distribution and proves it installs
 scripts/smoke_test_mcp.py                   # end-to-end check of the local MCP server
@@ -408,7 +450,8 @@ portable across every harness.
 
 The PyPI packages are a fourth consumer: `packaging/build.py` vendors the whole
 `plugins/flyte/` tree into each one, which is how `flyte-agent-plugins install` can write the
-skills into any of these directories from a single release.
+skills into any of these directories from a single release. The opt-in plugins ride along
+under `plugins/<name>/` inside it and are written only by `install --plugin <name>`.
 
 ## Contributing
 

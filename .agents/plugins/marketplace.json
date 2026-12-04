@@ -19,6 +19,22 @@
       "interface": {
         "displayName": "Flyte"
       }
+    },
+    {
+      "name": "automation-companion",
+      "description": "Talk about your Automation Anywhere, Power Automate or Copilot Studio automations in your own words and get them understood, translated and, when you ask, built on Union.",
+      "source": {
+        "source": "local",
+        "path": "./plugins/automation-companion"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Developer Tools",
+      "interface": {
+        "displayName": "Automation Companion"
+      }
     }
   ]
 }
