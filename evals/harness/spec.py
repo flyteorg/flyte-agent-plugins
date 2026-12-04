@@ -131,25 +131,14 @@ class Manifest:
             harnesses=tuple(d.get("harnesses") or VALID_HARNESSES),
             default_tiers=tuple(d.get("default_tiers") or ("static", "trajectory")),
             scenarios_dir=d.get("scenarios_dir", "evals/scenarios"),
-            skill_dir_template=d.get("skill_dir_template", "plugins/*/skills/{skill}"),
+            skill_dir_template=d.get("skill_dir_template", "plugins/flyte/skills/{skill}"),
             shared_infra_globs=tuple(d.get("shared_infra_globs") or ()),
             kind_smoke_skills=tuple(d.get("kind_smoke_skills") or ()),
             sdk_real_skills=tuple(d.get("sdk_real_skills") or ()),
         )
 
     def skill_dir(self, skill: str, repo_root: pathlib.Path = REPO_ROOT) -> pathlib.Path:
-        return find_skill_dir(skill, repo_root, self.skill_dir_template)
-
-
-def find_skill_dir(skill: str, repo_root: pathlib.Path = REPO_ROOT,
-                   template: str = "plugins/*/skills/{skill}") -> pathlib.Path:
-    """Locate a skill's directory. Skills live under `plugins/<plugin>/skills/`, and
-    skill names are unique across plugins, so the template may glob over the plugin.
-    A skill that does not exist resolves to its would-be path under the `flyte`
-    plugin, so callers report "no SKILL.md in <path>" instead of crashing."""
-    pattern = template.format(skill=skill)
-    matches = sorted(repo_root.glob(pattern))
-    return matches[0] if matches else repo_root / pattern.replace("*", "flyte")
+        return repo_root / self.skill_dir_template.format(skill=skill)
 
 
 def load_scenarios(scenarios_dir: pathlib.Path | None = None) -> list[Scenario]:

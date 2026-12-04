@@ -12,9 +12,7 @@ Checks, for both names on both registries:
   * the npm tarball carries the dot-directories Claude Code needs at the package
     root (npm's default file selection is not reliable about those);
   * the built wheel carries the skills as package data;
-  * both CLIs install the full skill set into a directory and remove it again;
-  * every opt-in plugin is packaged, stays out of a plain `install`, and installs
-    and uninstalls by name with `--plugin`.
+  * both CLIs install the full skill set into a directory and remove it again.
 
 Requires: node/npm, and either `uv` or `python -m build`.
 """
@@ -52,12 +50,12 @@ def run(cmd: list[str], cwd: Path | None = None, check: bool = True, **kw) -> su
 def check_versions() -> None:
     print("versions")
     versions = {}
-    plugin_manifests = [
-        REPO / "plugins" / plugin / manifest
-        for plugin in ("flyte", *builder.extra_plugins())
-        for manifest in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "plugin.json")
-    ]
-    for path in (*plugin_manifests, REPO / "package.json"):
+    for path in (
+        REPO / "plugins/flyte/.claude-plugin/plugin.json",
+        REPO / "plugins/flyte/.codex-plugin/plugin.json",
+        REPO / "plugins/flyte/plugin.json",
+        REPO / "package.json",
+    ):
         versions[path.relative_to(REPO).as_posix()] = json.loads(path.read_text())["version"]
     check(len(set(versions.values())) == 1, f"one version across manifests: {versions}")
 
@@ -92,64 +90,6 @@ def check_antigravity() -> None:
     }
     actual = json.loads((plugin / "mcp_config.json").read_text())["mcpServers"]
     check(actual == expected, f"mcp_config.json mirrors .mcp.json: {sorted(actual)}")
-
-    # Opt-in plugins carry no MCP servers, so only the manifest can drift.
-    for extra in builder.extra_plugins():
-        root = builder.PLUGINS_DIR / extra
-        claude = json.loads((root / ".claude-plugin" / "plugin.json").read_text())
-        for mirror in ("plugin.json", ".codex-plugin/plugin.json"):
-            manifest = json.loads((root / mirror).read_text())
-            check(
-                {k: manifest.get(k) for k in ("name", "description")}
-                == {"name": claude["name"], "description": claude["description"]},
-                f"{extra}: {mirror} carries the Claude Code manifest's name and description",
-            )
-        check(claude["name"] == extra, f"{extra}: manifest name matches its directory")
-
-
-def check_marketplaces() -> None:
-    """Every plugin directory must be listed in both marketplace catalogs, or it
-    ships in the packages but cannot be installed as a plugin."""
-    print("marketplaces")
-    expected = {"flyte", *builder.extra_plugins()}
-    claude = json.loads((REPO / ".claude-plugin/marketplace.json").read_text())
-    check(
-        {(p["name"], p["source"]) for p in claude["plugins"]}
-        == {(name, f"./plugins/{name}") for name in expected},
-        f".claude-plugin/marketplace.json lists every plugin: {sorted(expected)}",
-    )
-    agents = json.loads((REPO / ".agents/plugins/marketplace.json").read_text())
-    check(
-        {(p["name"], p["source"]["path"]) for p in agents["plugins"]}
-        == {(name, f"./plugins/{name}") for name in expected},
-        f".agents/plugins/marketplace.json lists every plugin: {sorted(expected)}",
-    )
-
-
-def check_extra_plugins(label: str, argv: list[str], other_argv: list[str] | None, workdir: Path) -> None:
-    """Opt-in plugins must be reachable by name and absent from a plain install."""
-    listed = run([*argv, "plugins"]).stdout
-    names = [line.split("\t")[0] for line in listed.strip().splitlines()]
-    check(names == ["flyte", *builder.extra_plugins()], f"`plugins` lists the bundled plugins: {names}")
-    if other_argv is not None:
-        check(run([*other_argv, "plugins"]).stdout == listed, "both CLIs emit identical `plugins`")
-    for extra in builder.extra_plugins():
-        dest = workdir / f"{label}-{extra}"
-        run([*argv, "install", "--plugin", extra, "--dir", str(dest)])
-        installed = sorted(p.name for p in dest.iterdir() if (p / "SKILL.md").is_file())
-        check(installed == builder.skill_names(extra), f"`install --plugin {extra}` writes exactly its skills: {installed}")
-        source = builder.PLUGINS_DIR / extra / "skills"
-        want = sorted(f.relative_to(source).as_posix() for f in source.rglob("*") if f.is_file())
-        got = sorted(f.relative_to(dest).as_posix() for f in dest.rglob("*") if f.is_file())
-        check(got == want, f"`install --plugin {extra}` copies every file ({len(got)})")
-        check(
-            run([*argv, "list", "--plugin", extra]).stdout.split() == builder.skill_names(extra),
-            f"`list --plugin {extra}` names its skills",
-        )
-        run([*argv, "uninstall", "--plugin", extra, "--dir", str(dest)])
-        check(not any(dest.iterdir()), f"`uninstall --plugin {extra}` removes them again")
-    r = run([*argv, "install", "--plugin", "nope", "--dir", str(workdir / "nope")], check=False)
-    check(r.returncode == 2 and not (workdir / "nope").exists(), "an unknown --plugin is refused")
 
 
 def check_targets(workdir: Path, npm_pkg: Path, py_exe: str) -> None:
@@ -226,14 +166,8 @@ def check_skills() -> None:
     print("skills")
     names = builder.skill_names()
     check(len(names) > 0, f"{len(names)} skills found")
-    located = [("flyte", name) for name in names]
-    for extra in builder.extra_plugins():
-        extra_names = builder.skill_names(extra)
-        check(len(extra_names) > 0, f"{extra}: {len(extra_names)} skill(s) found")
-        check(not set(extra_names) & set(names), f"{extra}: no skill name collides with flyte's")
-        located += [(extra, name) for name in extra_names]
-    for plugin, name in located:
-        text = (REPO / "plugins" / plugin / "skills" / name / "SKILL.md").read_text()
+    for name in names:
+        text = (REPO / "plugins/flyte/skills" / name / "SKILL.md").read_text()
         if not text.startswith("---\n"):
             check(False, f"{name}: SKILL.md has YAML frontmatter")
             continue
@@ -261,8 +195,6 @@ def check_npm(dist: str, pkg: Path, workdir: Path) -> None:
         check(required in files, f"tarball contains {required}")
     packed = {f.split("/")[1] for f in files if f.startswith("skills/")}
     check(packed == set(builder.skill_names()), f"tarball contains all {len(builder.skill_names())} skills")
-    for extra in builder.extra_plugins():
-        check(f"plugins/{extra}/.claude-plugin/plugin.json" in files, f"tarball contains plugins/{extra}")
 
     dest = workdir / f"npm-{dist}"
     cli = str(pkg / "bin" / "cli.mjs")
@@ -271,7 +203,6 @@ def check_npm(dist: str, pkg: Path, workdir: Path) -> None:
     check(installed == builder.skill_names(), f"`{dist} install --dir` writes every skill")
     run(["node", cli, "uninstall", "--dir", str(dest)])
     check(not any(dest.iterdir()), f"`{dist} uninstall --dir` removes them again")
-    check_extra_plugins(f"npm-{dist}", ["node", cli], None, workdir)
     check(run(["node", cli, "version"]).stdout.strip() == builder.version(), "`version` matches manifest")
     emitted = run(["node", cli, "emit-plugin"]).stdout
     check(
@@ -300,8 +231,6 @@ def check_pypi(dist: str, pkg: Path, workdir: Path) -> None:
         check(f"{mod}/plugin/{required}" in names, f"wheel contains {required}")
     packed = {n.split("/")[3] for n in names if n.startswith(f"{mod}/plugin/skills/")}
     check(packed == set(builder.skill_names()), f"wheel contains all {len(builder.skill_names())} skills")
-    for extra in builder.extra_plugins():
-        check(f"{mod}/plugin/plugins/{extra}/.claude-plugin/plugin.json" in names, f"wheel contains plugins/{extra}")
 
     venv = workdir / f"venv-{dist}"
     if shutil.which("uv"):
@@ -318,8 +247,6 @@ def check_pypi(dist: str, pkg: Path, workdir: Path) -> None:
     check(installed == builder.skill_names(), f"`{dist} install --dir` writes every skill")
     run([exe, "uninstall", "--dir", str(dest)])
     check(not any(dest.iterdir()), f"`{dist} uninstall --dir` removes them again")
-    node_cli = ["node", str(workdir / "build" / "npm" / dist / "bin" / "cli.mjs")]
-    check_extra_plugins(f"pypi-{dist}", [exe], node_cli, workdir)
     check(run([exe, "version"]).stdout.strip() == builder.version(), "`version` matches manifest")
     emitted = run([exe, "emit-plugin"]).stdout
     check(
@@ -334,7 +261,6 @@ def main() -> int:
     check_versions()
     check_skills()
     check_antigravity()
-    check_marketplaces()
 
     with tempfile.TemporaryDirectory() as tmp:
         workdir = Path(tmp)

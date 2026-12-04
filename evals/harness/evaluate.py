@@ -22,7 +22,7 @@ from .judge import JudgeResult, judge as run_judge
 from .runners import get_runner
 from .runners.base import Trajectory
 from .sandbox import make_sandbox
-from .spec import REPO_ROOT, Scenario, find_skill_dir
+from .spec import REPO_ROOT, Scenario
 from .static_lint import lint_skill
 
 
@@ -181,7 +181,7 @@ def errored_scenario(scenario: Scenario, harness: str | None, error: str) -> Sce
 
 
 def evaluate_static(scenario: Scenario) -> ScenarioResult:
-    skill_dir = find_skill_dir(scenario.skill)
+    skill_dir = REPO_ROOT / "plugins" / "flyte" / "skills" / scenario.skill
     results = lint_skill(skill_dir)
     arm = ArmResult(arm="treatment", checks=results)
     return ScenarioResult(scenario.id, scenario.skill, "static", harness=None,

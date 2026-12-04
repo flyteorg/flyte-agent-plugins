@@ -13,20 +13,16 @@ writing to a real system, messaging real people and going live each wait for a s
 
 ## Install
 
-This plugin is opt-in: `flyte-skills install` does not include it.
-
-```bash
-uvx flyte-skills install --plugin automation-companion             # every harness found
-uvx flyte-skills install --plugin automation-companion --project   # this repo only
-uvx flyte-skills uninstall --plugin automation-companion
-```
-
-Claude Code, as a plugin:
+A separate plugin in this marketplace. It is not part of the `flyte` plugin, and
+`flyte-skills install` / `flyte-agent-plugins install` do not include it.
 
 ```
 /plugin marketplace add flyteorg/flyte-agent-plugins
 /plugin install automation-companion@flyte-agent-plugins
 ```
+
+For a harness without a plugin marketplace, copy the skill folder into its skills directory, e.g.
+`cp -r plugins/automation-companion/skills/union-automation-companion ~/.agents/skills/`.
 
 Building relies on the Flyte skills (`flyte-sdk-*`) and, for reading runs and docs, on the
 `flyte-cluster` and `flyte-docs` MCP servers. Both come with the `flyte` plugin in this repo.

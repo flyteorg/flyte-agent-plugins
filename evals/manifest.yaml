@@ -10,8 +10,7 @@ default_tiers: [static, trajectory]
 
 # Where scenario specs live (relative to repo root) and how to find a skill dir.
 scenarios_dir: evals/scenarios
-# `*` globs over the plugin: skill names are unique across plugins.
-skill_dir_template: "plugins/*/skills/{skill}"
+skill_dir_template: "plugins/flyte/skills/{skill}"
 
 # Changing any of these paths means the ENGINE changed -> run the whole suite,
 # not just the scenarios for a changed skill (see evals/select.py).

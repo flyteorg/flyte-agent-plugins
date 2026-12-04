@@ -16,20 +16,6 @@ def test_single_skill_change_selects_only_that_skill():
     assert "deploy-flyte-kind-static" not in out["scenario_ids"]
 
 
-def test_skill_in_another_plugin_selects_only_that_skill():
-    m = _manifest()
-    scs = load_scenarios()
-    out = select(
-        ["plugins/automation-companion/skills/union-automation-companion/reference/shared-words.md"], m, scs)
-    assert out["run_all"] is False
-    assert out["skills"] == ["union-automation-companion"]
-    assert out["scenario_ids"] == ["union-automation-companion-static"]
-    assert out["run_kind"] is False and out["run_real"] is False
-    assert m.skill_dir("union-automation-companion").parts[-4:] == (
-        "plugins", "automation-companion", "skills", "union-automation-companion")
-    assert m.skill_dir("flyte-sdk-run").parts[-3:] == ("flyte", "skills", "flyte-sdk-run")
-
-
 def test_engine_change_runs_all():
     m = _manifest()
     scs = load_scenarios()

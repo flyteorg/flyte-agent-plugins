@@ -7,8 +7,7 @@ import pytest
 
 from evals.harness.spec import REPO_ROOT, Scenario, load_scenarios, scenarios_by_skill
 
-# Every skill of every plugin: plugins/<plugin>/skills/<skill>/SKILL.md.
-SKILL_DIRS = sorted(p.parent for p in (REPO_ROOT / "plugins").glob("*/skills/*/SKILL.md"))
+SKILLS_DIR = REPO_ROOT / "plugins" / "flyte" / "skills"
 
 
 def test_all_scenarios_load():
@@ -17,16 +16,17 @@ def test_all_scenarios_load():
 
 
 def test_every_scenario_references_a_real_skill():
-    valid = {p.name for p in SKILL_DIRS}
+    valid = {p.name for p in SKILLS_DIR.iterdir() if (p / "SKILL.md").exists()}
     for sc in load_scenarios():
         assert sc.skill in valid, f"{sc.id} references unknown skill {sc.skill}"
 
 
 def test_every_skill_has_a_static_scenario():
     by_skill = scenarios_by_skill(load_scenarios())
-    for p in SKILL_DIRS:
-        tiers = {sc.tier for sc in by_skill.get(p.name, [])}
-        assert "static" in tiers, f"skill {p.name} has no static scenario"
+    for p in SKILLS_DIR.iterdir():
+        if (p / "SKILL.md").exists():
+            tiers = {sc.tier for sc in by_skill.get(p.name, [])}
+            assert "static" in tiers, f"skill {p.name} has no static scenario"
 
 
 def test_arms_logic():

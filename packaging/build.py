@@ -24,8 +24,7 @@ import shutil
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-PLUGINS_DIR = REPO / "plugins"
-PLUGIN_SRC = PLUGINS_DIR / "flyte"
+PLUGIN_SRC = REPO / "plugins" / "flyte"
 TEMPLATES = REPO / "packaging" / "templates"
 
 # npm provenance attestations are rejected unless package.json's repository URL
@@ -111,25 +110,9 @@ def render_readme(dist: str, ver: str, registry: str) -> str:
     )
 
 
-def extra_plugins() -> list[str]:
-    """Plugins shipped next to `flyte` that `install` leaves out unless asked.
-
-    `flyte` is the package's own plugin root; every other directory under
-    ``plugins/`` rides along under ``plugins/<name>/`` and is installed only with
-    ``install --plugin <name>``.
-    """
+def skill_names() -> list[str]:
     return sorted(
-        p.name
-        for p in PLUGINS_DIR.iterdir()
-        if p != PLUGIN_SRC and (p / ".claude-plugin" / "plugin.json").is_file()
-    )
-
-
-def skill_names(plugin: str = "flyte") -> list[str]:
-    return sorted(
-        p.name
-        for p in (PLUGINS_DIR / plugin / "skills").iterdir()
-        if (p / "SKILL.md").is_file()
+        p.name for p in (PLUGIN_SRC / "skills").iterdir() if (p / "SKILL.md").is_file()
     )
 
 
@@ -141,10 +124,6 @@ def copy_plugin(dest: Path) -> None:
     # Antigravity reads its manifest and MCP config from the plugin root.
     for name in (".mcp.json", "plugin.json", "mcp_config.json"):
         shutil.copy2(PLUGIN_SRC / name, dest / name)
-    for extra in extra_plugins():
-        for name in (".claude-plugin", ".codex-plugin", "skills"):
-            shutil.copytree(PLUGINS_DIR / extra / name, dest / "plugins" / extra / name)
-        shutil.copy2(PLUGINS_DIR / extra / "plugin.json", dest / "plugins" / extra / "plugin.json")
 
 
 def build_npm(dist: str, ver: str, outdir: Path) -> Path:
@@ -184,7 +163,6 @@ def build_npm(dist: str, ver: str, outdir: Path) -> Path:
             "plugin.json",
             "mcp_config.json",
             "skills/",
-            "plugins/",
             "bin/",
 
             "README.md",
@@ -293,8 +271,6 @@ def main() -> int:
         raise SystemExit(f"No skills found under {PLUGIN_SRC / 'skills'}")
 
     print(f"version {ver}, {len(skills)} skills, out={outdir}")
-    for extra in extra_plugins():
-        print(f"  + plugin {extra}: {len(skill_names(extra))} skill(s), opt-in")
     for dist in DISTS:
         if args.only != "pypi":
             print(f"  npm  {build_npm(dist, ver, outdir)}")

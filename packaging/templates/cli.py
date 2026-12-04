@@ -23,24 +23,12 @@ try:  # written by packaging/build.py; absent only when running from a checkout
 except ImportError:  # pragma: no cover
     HAS_MCP = True
 
-__all__ = ["main", "mcp_servers", "plugin_root", "plugins", "resolve_target", "TARGETS"]
-
-# The plugin `install` acts on when --plugin is not given. Every other bundled
-# plugin is opt-in: it is never installed unless named.
-DEFAULT_PLUGIN = "flyte"
+__all__ = ["main", "mcp_servers", "plugin_root", "resolve_target", "TARGETS"]
 
 
-def plugin_root(plugin: str = DEFAULT_PLUGIN) -> Path:
-    """Absolute path to a plugin directory bundled inside this package."""
-    root = Path(str(files(__package__).joinpath("plugin"))).resolve()
-    return root if plugin == DEFAULT_PLUGIN else root / "plugins" / plugin
-
-
-def plugins() -> list[str]:
-    """Names of the bundled plugins, the default first."""
-    extras = plugin_root() / "plugins"
-    found = sorted(p.name for p in extras.iterdir() if (p / "skills").is_dir()) if extras.is_dir() else []
-    return [DEFAULT_PLUGIN, *found]
+def plugin_root() -> Path:
+    """Absolute path to the plugin directory bundled inside this package."""
+    return Path(str(files(__package__).joinpath("plugin"))).resolve()
 
 
 @dataclass(frozen=True)
@@ -93,9 +81,9 @@ def target_choices() -> list[str]:
     return sorted(set(TARGETS) | set(ALIASES))
 
 
-def skill_dirs(plugin: str = DEFAULT_PLUGIN) -> list[Path]:
+def skill_dirs() -> list[Path]:
     return sorted(
-        p for p in (plugin_root(plugin) / "skills").iterdir() if (p / "SKILL.md").is_file()
+        p for p in (plugin_root() / "skills").iterdir() if (p / "SKILL.md").is_file()
     )
 
 
@@ -140,7 +128,7 @@ def _resolve(args) -> list[tuple[Target | None, Path]]:
 
 
 def cmd_install(args) -> int:
-    skills = skill_dirs(args.plugin)
+    skills = skill_dirs()
     if not skills:
         print("No skills bundled in this package.", file=sys.stderr)
         return 1
@@ -175,7 +163,7 @@ def cmd_install(args) -> int:
 
 
 def cmd_uninstall(args) -> int:
-    names = {p.name for p in skill_dirs(args.plugin)}
+    names = {p.name for p in skill_dirs()}
     pairs = _resolve(args)
     if not pairs:
         return 1
@@ -368,20 +356,13 @@ def cmd_mcp_uninstall(args) -> int:
 
 
 def cmd_list(args) -> int:
-    for src in skill_dirs(args.plugin):
+    for src in skill_dirs():
         print(src.name)
     return 0
 
 
-def cmd_plugins(args) -> int:
-    for name in plugins():
-        note = "default" if name == DEFAULT_PLUGIN else f"install with --plugin {name}"
-        print(f"{name}\t{len(skill_dirs(name))} skill(s)\t{note}")
-    return 0
-
-
 def cmd_path(args) -> int:
-    print(plugin_root(args.plugin))
+    print(plugin_root())
     return 0
 
 
@@ -398,20 +379,7 @@ def cmd_version(args) -> int:
     return 0
 
 
-def _add_plugin_flag(p: argparse.ArgumentParser) -> None:
-    p.add_argument(
-        "--plugin",
-        default=DEFAULT_PLUGIN,
-        choices=plugins(),
-        help=(
-            f"Bundled plugin to act on (default: {DEFAULT_PLUGIN}). The others are "
-            "opt-in and never installed unless named; see `plugins`."
-        ),
-    )
-
-
 def _add_target_flags(p: argparse.ArgumentParser) -> None:
-    _add_plugin_flag(p)
     p.add_argument(
         "--target",
         action="append",
@@ -450,14 +418,9 @@ def build_parser(prog: str) -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_uninstall)
 
     p = sub.add_parser("list", help="List the bundled skills.")
-    _add_plugin_flag(p)
     p.set_defaults(func=cmd_list)
 
-    p = sub.add_parser("plugins", help="List the bundled plugins.")
-    p.set_defaults(func=cmd_plugins)
-
     p = sub.add_parser("path", help="Print the bundled plugin directory.")
-    _add_plugin_flag(p)
     p.set_defaults(func=cmd_path)
 
     p = sub.add_parser(
